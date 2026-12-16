@@ -3,8 +3,15 @@ import { useUsername } from "@/hooks/use-username";
 import { client } from "@/lib/client";
 import { useMutation } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense } from "react";
 
 export default function Home() {
+  <Suspense>
+    <Lobby />
+  </Suspense>;
+}
+
+function Lobby() {
   const router = useRouter();
   const { username } = useUsername();
   const searchParams = useSearchParams();
@@ -54,9 +61,7 @@ export default function Home() {
               )}
               {error === "room-full" && (
                 <div className="text-center bg-red-950/50 border border-red-900 p-4">
-                  <p className="text-red-500 text-sm font-bold">
-                    ROOM FULL
-                  </p>
+                  <p className="text-red-500 text-sm font-bold">ROOM FULL</p>
                   <p className="mt-1 text-xs text-zinc-500">
                     this room is at maximum capacity
                   </p>

@@ -30,6 +30,24 @@ const rooms = new Elysia({ prefix: "/room" })
         roomId: z.string(),
       }),
     },
+  )
+  .delete(
+    "/",
+    async ({ auth }) => {
+      await realtime
+        .channel(auth.roomId)
+        .emit("chat.destroy", { isDestroyed: true });
+      await Promise.all([
+        redis.del(auth.roomId),
+        redis.del(`meta:${auth.roomId}`),
+        redis.del(`messages:${auth.roomId}`),
+      ]);
+    },
+    {
+      query: z.object({
+        roomId: z.string(),
+      }),
+    },
   );
 
 const messages = new Elysia({ prefix: "/messages" })
@@ -98,3 +116,4 @@ export type App = typeof app;
 
 export const GET = app.fetch;
 export const POST = app.fetch;
+export const DELETE = app.fetch;

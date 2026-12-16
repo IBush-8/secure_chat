@@ -52,7 +52,7 @@ export default function RoomPage() {
         }
         return prev - 1;
       });
-    },1000);
+    }, 1000);
     return () => clearInterval(interval);
   }, [timeRemaining, router]);
   const { mutate: sendMessage, isPending } = useMutation({
@@ -62,6 +62,11 @@ export default function RoomPage() {
         { query: { roomId } },
       );
       setInput("");
+    },
+  });
+  const { mutate: destroyRoom } = useMutation({
+    mutationFn: async () => {
+      await client.room.delete(null, { query: { roomId } });
     },
   });
   useRealtime({
@@ -123,7 +128,7 @@ export default function RoomPage() {
           </div>
         </div>
 
-        <button className="text-sm bg-zinc-800 hover:bg-red-600 px-3 py-1.5 rounded text-zinc-400 hover:text-white transition-all font-bold group flex items-center gap-2 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed ">
+        <button onClick={()=>{destroyRoom()}} className="text-sm bg-zinc-800 hover:bg-red-600 px-3 py-1.5 rounded text-zinc-400 hover:text-white transition-all font-bold group flex items-center gap-2 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed ">
           <span className="group-hover:animate-pulse">💣</span>
           DESTROY NOW
         </button>
