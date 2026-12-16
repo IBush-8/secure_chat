@@ -7,16 +7,30 @@ import { Message, realtime } from "@/lib/realtime";
 
 const ROOM_TTL_SECENDS = 60 * 10;
 
-const rooms = new Elysia({ prefix: "/room" }).post("/create", async () => {
-  const roomId = nanoid();
-  await redis.hset(`meta:${roomId}`, {
-    connected: [],
-    createdAt: Date.now(),
-  });
+const rooms = new Elysia({ prefix: "/room" })
+  .post("/create", async () => {
+    const roomId = nanoid();
+    await redis.hset(`meta:${roomId}`, {
+      connected: [],
+      createdAt: Date.now(),
+    });
 
-  await redis.expire(`meta:${roomId}`, ROOM_TTL_SECENDS);
-  return { roomId };
-});
+    await redis.expire(`meta:${roomId}`, ROOM_TTL_SECENDS);
+    return { roomId };
+  })
+  .use(authMiddleware)
+  .get(
+    "/ttl",
+    async ({ auth }) => {
+      const ttl = await redis.ttl(`meta:${auth.roomId}`);
+      return { ttl: ttl > 0 ? ttl : 0 };
+    },
+    {
+      query: z.object({
+        roomId: z.string(),
+      }),
+    },
+  );
 
 const messages = new Elysia({ prefix: "/messages" })
   .use(authMiddleware)
@@ -56,22 +70,28 @@ const messages = new Elysia({ prefix: "/messages" })
       }),
     },
   )
-  .get("/", async ({ auth }) => {
-    const messages = await redis.lrange<Message>(
-      `messages:${auth.roomId}`,
-      0,
-      -1,
-    );
+  .get(
+    "/",
+    async ({ auth }) => {
+      const messages = await redis.lrange<Message>(
+        `messages:${auth.roomId}`,
+        0,
+        -1,
+      );
 
-    return {
-      messages: messages.map((m) => ({
-        ...m,
-        token: m.token === auth.token ? auth.token : undefined,
-      })),
-    };
-  },{query:z.object({
-    roomId:z.string()
-  })});
+      return {
+        messages: messages.map((m) => ({
+          ...m,
+          token: m.token === auth.token ? auth.token : undefined,
+        })),
+      };
+    },
+    {
+      query: z.object({
+        roomId: z.string(),
+      }),
+    },
+  );
 const app = new Elysia({ prefix: "/api" }).use(rooms).use(messages);
 
 export type App = typeof app;

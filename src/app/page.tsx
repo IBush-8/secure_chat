@@ -2,15 +2,14 @@
 import { useUsername } from "@/hooks/use-username";
 import { client } from "@/lib/client";
 import { useMutation } from "@tanstack/react-query";
-import { nanoid } from "nanoid";
-import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-
+import { useRouter, useSearchParams } from "next/navigation";
 
 export default function Home() {
   const router = useRouter();
-  const {username} = useUsername()
-  
+  const { username } = useUsername();
+  const searchParams = useSearchParams();
+  const wasDestroued = searchParams.get("destroyed") === "true";
+  const error = searchParams.get("error");
   const { mutate: createRoom } = useMutation({
     mutationFn: async () => {
       const res = await client.room.create.post();
@@ -33,6 +32,36 @@ export default function Home() {
         <div className="border border-zinc-800 bg-zinc-900/50 p-6 backdrop-blur-md">
           <div className="space-y-5">
             <div className="space-y-2">
+              {wasDestroued && (
+                <div className="text-center bg-red-950/50 border border-red-900 p-4">
+                  <p className="text-red-500 text-sm font-bold">
+                    ROOM DESTROYED
+                  </p>
+                  <p className="mt-1 text-xs text-zinc-500">
+                    All Messages were permanently deleted.
+                  </p>
+                </div>
+              )}
+              {error === "room-not-found" && (
+                <div className="text-center bg-red-950/50 border border-red-900 p-4">
+                  <p className="text-red-500 text-sm font-bold">
+                    ROOM NOT FOUND
+                  </p>
+                  <p className="mt-1 text-xs text-zinc-500">
+                    this room may have expired or never existed
+                  </p>
+                </div>
+              )}
+              {error === "room-full" && (
+                <div className="text-center bg-red-950/50 border border-red-900 p-4">
+                  <p className="text-red-500 text-sm font-bold">
+                    ROOM FULL
+                  </p>
+                  <p className="mt-1 text-xs text-zinc-500">
+                    this room is at maximum capacity
+                  </p>
+                </div>
+              )}
               <label className="flex items-center text-zinc-500">
                 Your Identity
               </label>

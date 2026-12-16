@@ -5,42 +5,77 @@ import { client } from "@/lib/client";
 import { useRealtime } from "@/lib/realtime-client";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { useParams } from "next/navigation";
-import { useRef, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 
 export default function RoomPage() {
   const params = useParams();
   const roomId = params.roomId as string;
 
+  const router = useRouter();
   const [copyStatus, setCopyStatus] = useState("COPY");
   const [timeRemaining, setTimeRemaining] = useState<number | null>(null);
   const [input, setInput] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const { username } = useUsername();
-  const { data: messages ,refetch} = useQuery({
+  const { data: messages, refetch } = useQuery({
     queryKey: ["messages", roomId],
     queryFn: async () => {
       const res = await client.messages.get({ query: { roomId } });
       return res.data;
     },
   });
+  const { data: ttlData } = useQuery({
+    queryKey: ["ttl", roomId],
+    queryFn: async () => {
+      const res = await client.room.ttl.get({ query: { roomId } });
+      return res.data;
+    },
+  });
+  useEffect(() => {
+    if (ttlData?.ttl !== undefined) {
+      setTimeRemaining(ttlData.ttl);
+    }
+  }, [ttlData]);
+  useEffect(() => {
+    if (timeRemaining === null || timeRemaining < 0) return;
+
+    if (timeRemaining === 0) {
+      router.push("/?destroyed=true");
+      return;
+    }
+    const interval = setInterval(() => {
+      setTimeRemaining((prev) => {
+        if (prev === null || prev <= 1) {
+          clearInterval(interval);
+          return 0;
+        }
+        return prev - 1;
+      });
+    },1000);
+    return () => clearInterval(interval);
+  }, [timeRemaining, router]);
   const { mutate: sendMessage, isPending } = useMutation({
     mutationFn: async ({ text }: { text: string }) => {
       await client.messages.post(
         { sender: username, text },
         { query: { roomId } },
       );
-      setInput("")
+      setInput("");
     },
   });
-  useRealtime({channels:[roomId],
-    events:["chat.message","chat.destroy"],
-    onData:({event})=>{
-      if(event ==="chat.message"){
-        refetch()
+  useRealtime({
+    channels: [roomId],
+    events: ["chat.message", "chat.destroy"],
+    onData: ({ event }) => {
+      if (event === "chat.message") {
+        refetch();
       }
-    }
-  })
+      if (event === "chat.destroy") {
+        router.push("/?destroyed=true");
+      }
+    },
+  });
 
   const formatTimeRemainig = (secends: number) => {
     const min = Math.floor(secends / 60);
@@ -111,9 +146,13 @@ export default function RoomPage() {
                 >
                   {msg.sender === username ? "YOU" : msg.sender}
                 </span>
-                <span className="text-[10px] text-zinc-600">{format(msg.timeStamp,"HH:mm")}</span>
+                <span className="text-[10px] text-zinc-600">
+                  {format(msg.timeStamp, "HH:mm")}
+                </span>
               </div>
-              <p className="text-sm text-zinc-300 leading-relaxed break-all">{msg.text}</p>
+              <p className="text-sm text-zinc-300 leading-relaxed break-all">
+                {msg.text}
+              </p>
             </div>
           </div>
         ))}
