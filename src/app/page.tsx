@@ -6,9 +6,11 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 
 export default function Home() {
-  <Suspense>
-    <Lobby />
-  </Suspense>;
+  return (
+    <Suspense>
+      <Lobby />
+    </Suspense>
+  );
 }
 
 function Lobby() {
