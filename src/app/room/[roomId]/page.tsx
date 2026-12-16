@@ -1,16 +1,46 @@
 "use client";
 
+import { useUsername } from "@/hooks/use-username";
+import { client } from "@/lib/client";
+import { useRealtime } from "@/lib/realtime-client";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { format } from "date-fns";
 import { useParams } from "next/navigation";
 import { useRef, useState } from "react";
 
 export default function RoomPage() {
   const params = useParams();
-  const roomId = params.roomId as String;
+  const roomId = params.roomId as string;
 
   const [copyStatus, setCopyStatus] = useState("COPY");
   const [timeRemaining, setTimeRemaining] = useState<number | null>(null);
   const [input, setInput] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+  const { username } = useUsername();
+  const { data: messages ,refetch} = useQuery({
+    queryKey: ["messages", roomId],
+    queryFn: async () => {
+      const res = await client.messages.get({ query: { roomId } });
+      return res.data;
+    },
+  });
+  const { mutate: sendMessage, isPending } = useMutation({
+    mutationFn: async ({ text }: { text: string }) => {
+      await client.messages.post(
+        { sender: username, text },
+        { query: { roomId } },
+      );
+      setInput("")
+    },
+  });
+  useRealtime({channels:[roomId],
+    events:["chat.message","chat.destroy"],
+    onData:({event})=>{
+      if(event ==="chat.message"){
+        refetch()
+      }
+    }
+  })
 
   const formatTimeRemainig = (secends: number) => {
     const min = Math.floor(secends / 60);
@@ -58,14 +88,36 @@ export default function RoomPage() {
           </div>
         </div>
 
-        <button
-          className="text-sm bg-zinc-800 hover:bg-red-600 px-3 py-1.5 rounded text-zinc-400 hover:text-white transition-all font-bold group flex items-center gap-2 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed "
-        >
+        <button className="text-sm bg-zinc-800 hover:bg-red-600 px-3 py-1.5 rounded text-zinc-400 hover:text-white transition-all font-bold group flex items-center gap-2 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed ">
           <span className="group-hover:animate-pulse">💣</span>
           DESTROY NOW
         </button>
       </header>
-      <div className="flex-1 overflow-y-auto space-y-4 p-4 scrollbar-thin"></div>
+
+      <div className="flex-1 overflow-y-auto space-y-4 p-4 scrollbar-thin">
+        {messages?.messages.length === 0 && (
+          <div className="flex items-center justify-center h-full text-z">
+            <p className="text-sm text-zinc-600 font-mono">
+              No messages yet, start the converstation.
+            </p>
+          </div>
+        )}
+        {messages?.messages.map((msg) => (
+          <div className="flex items-start flex-col" key={msg.id}>
+            <div className="max-w-[80%] group:">
+              <div className="flex items-baseline gap-3 mb-1">
+                <span
+                  className={`text-xs font-bold ${msg.sender === username ? "text-green-500" : "text-blue-500"}`}
+                >
+                  {msg.sender === username ? "YOU" : msg.sender}
+                </span>
+                <span className="text-[10px] text-zinc-600">{format(msg.timeStamp,"HH:mm")}</span>
+              </div>
+              <p className="text-sm text-zinc-300 leading-relaxed break-all">{msg.text}</p>
+            </div>
+          </div>
+        ))}
+      </div>
 
       <div className="p-4 border-t border-bs-zinc-800 bg-zinc-900/30">
         <div className="flex gap-4">
@@ -80,7 +132,7 @@ export default function RoomPage() {
               }}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && input.trim()) {
-                  // TODO:SEND MESSAGE
+                  sendMessage({ text: input });
                   inputRef.current?.focus();
                 }
               }}
@@ -91,7 +143,12 @@ export default function RoomPage() {
             />
           </div>
           <button
+            disabled={!input.trim() || isPending}
             className="bg-zinc-800 text-zinc-400 px-6 text-sm font-bold hover:text-zinc-200 transition-all disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+            onClick={() => {
+              sendMessage({ text: input });
+              inputRef.current?.focus();
+            }}
           >
             SEND
           </button>
